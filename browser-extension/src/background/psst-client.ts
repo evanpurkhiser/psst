@@ -30,6 +30,47 @@ const cancel = async (requestId: string, capability: string) => {
   }
 };
 
+async function pollAssertion(
+  requestId: string,
+  capability: string,
+  signal: AbortSignal,
+): Promise<AssertionResponse> {
+  while (!signal.aborted) {
+    const response = await fetch(`${API}/passkey-requests/${requestId}`, {
+      headers: {Authorization: `Bearer ${capability}`},
+      signal,
+    });
+    if (response.status === 204) {
+      continue;
+    }
+    if (!response.ok && response.status !== 410) {
+      return {
+        success: false,
+        error: await messageFrom(response, 'psst could not complete the passkey request'),
+      };
+    }
+
+    const result = z.safeParse(PasskeyResultSchema, await response.json());
+    if (!result.success) {
+      return {success: false, error: 'psst returned an invalid passkey response'};
+    }
+    if (result.data.status === 'complete') {
+      return {success: true, assertion: result.data.assertion};
+    }
+    if (result.data.status === 'failed') {
+      return {
+        success: false,
+        code: result.data.code,
+        error: result.data.message,
+      };
+    }
+
+    return {success: false, error: 'The psst passkey request expired'};
+  }
+
+  return {success: false, error: 'The psst passkey request was canceled'};
+}
+
 /**
  * Registers a proxied Chrome request and waits for its authorized assertion.
  */
@@ -60,43 +101,7 @@ export const requestAssertion = async (
   const {capability} = registration.data;
 
   try {
-    while (!signal.aborted) {
-      const response = await fetch(`${API}/passkey-requests/${request.requestId}`, {
-        headers: {Authorization: `Bearer ${capability}`},
-        signal,
-      });
-      if (response.status === 204) {
-        continue;
-      }
-      if (!response.ok && response.status !== 410) {
-        return {
-          success: false,
-          error: await messageFrom(
-            response,
-            'psst could not complete the passkey request',
-          ),
-        };
-      }
-
-      const result = z.safeParse(PasskeyResultSchema, await response.json());
-      if (!result.success) {
-        return {success: false, error: 'psst returned an invalid passkey response'};
-      }
-      if (result.data.status === 'complete') {
-        return {success: true, assertion: result.data.assertion};
-      }
-      if (result.data.status === 'failed') {
-        return {
-          success: false,
-          code: result.data.code,
-          error: result.data.message,
-        };
-      }
-
-      return {success: false, error: 'The psst passkey request expired'};
-    }
-
-    return {success: false, error: 'The psst passkey request was canceled'};
+    return await pollAssertion(request.requestId, capability, signal);
   } finally {
     await cancel(request.requestId, capability);
   }
