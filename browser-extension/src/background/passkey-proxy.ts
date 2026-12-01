@@ -166,15 +166,27 @@ export const createPasskeyProxy = ({
     await maybeDetach();
   };
 
-  const handleGetRequest = async (
-    requestInfo: chrome.webAuthenticationProxy.GetRequest,
-  ) => {
-    const request = parseRequest(requestInfo.requestDetailsJson);
-    if (!request) {
-      await fail(requestInfo.requestId, 'Chrome returned an invalid WebAuthn request');
+  async function deliverAssertion(requestId: number, response: AssertionResponse) {
+    if (!active.has(requestId)) {
+      return;
+    }
+    if (!response.success) {
+      await fail(requestId, response.error ?? 'The psst browser service is unavailable');
       return;
     }
 
+    try {
+      await proxy.completeGetRequest({
+        requestId: requestId,
+        responseJson: JSON.stringify(response.assertion),
+      });
+    } finally {
+      active.delete(requestId);
+      await maybeDetach();
+    }
+  }
+
+  function findArmedHandoff(request: ChromePasskeyRequest) {
     const matches = [...armed.values()].filter(item =>
       sameRequest(item.request, request),
     );
@@ -185,11 +197,27 @@ export const createPasskeyProxy = ({
       const message = matches.length
         ? 'The WebAuthn request matched multiple psst handoffs'
         : 'No psst passkey handoff is ready';
-      await fail(requestInfo.requestId, message);
+      return {error: message};
+    }
+
+    return {matched: matches[0]};
+  }
+
+  const handleGetRequest = async (
+    requestInfo: chrome.webAuthenticationProxy.GetRequest,
+  ) => {
+    const request = parseRequest(requestInfo.requestDetailsJson);
+    if (!request) {
+      await fail(requestInfo.requestId, 'Chrome returned an invalid WebAuthn request');
       return;
     }
 
-    const [matched] = matches;
+    const {matched, error} = findArmedHandoff(request);
+    if (!matched) {
+      await fail(requestInfo.requestId, error);
+      return;
+    }
+
     armed.delete(matched.handoffId);
     const abort = new AbortController();
     active.set(requestInfo.requestId, {handoff: matched, abort});
@@ -212,26 +240,7 @@ export const createPasskeyProxy = ({
       }
       return;
     }
-    if (!active.has(requestInfo.requestId)) {
-      return;
-    }
-    if (!response.success) {
-      await fail(
-        requestInfo.requestId,
-        response.error ?? 'The psst browser service is unavailable',
-      );
-      return;
-    }
-
-    try {
-      await proxy.completeGetRequest({
-        requestId: requestInfo.requestId,
-        responseJson: JSON.stringify(response.assertion),
-      });
-    } finally {
-      active.delete(requestInfo.requestId);
-      await maybeDetach();
-    }
+    await deliverAssertion(requestInfo.requestId, response);
   };
 
   const handleRequestCanceled = (requestId: number) => {
