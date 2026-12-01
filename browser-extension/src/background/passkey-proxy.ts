@@ -54,7 +54,7 @@ interface ActiveRequest {
 }
 
 const sameRequest = (expected: PasskeyRequest, actual: ChromePasskeyRequest) => {
-  const actualCredentials = (actual.allowCredentials ?? []).map(item => item.id);
+  const actualCredentials = actual.allowCredentials?.map(item => item.id) ?? [];
 
   return (
     expected.challenge === actual.challenge &&
@@ -230,7 +230,7 @@ export const createPasskeyProxy = ({
           origin: matched.origin,
           challenge: request.challenge,
           rpId: request.rpId ?? matched.request.rpId,
-          allowCredentials: (request.allowCredentials ?? []).map(item => item.id),
+          allowCredentials: request.allowCredentials?.map(item => item.id) ?? [],
         },
         abort.signal,
       );

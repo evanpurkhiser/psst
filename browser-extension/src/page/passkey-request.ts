@@ -20,5 +20,5 @@ export const serializePasskeyRequest = (
 ): PasskeyRequest => ({
   challenge: encode(options.challenge),
   rpId: options.rpId ?? location.hostname,
-  allowCredentials: (options.allowCredentials ?? []).map(item => encode(item.id)),
+  allowCredentials: options.allowCredentials?.map(item => encode(item.id)) ?? [],
 });
