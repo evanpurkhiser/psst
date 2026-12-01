@@ -29,7 +29,8 @@ export const listenForPageEvent = <Name extends EventName>(
   listener: (detail: EventDetail<Name>) => void,
 ) => {
   window.addEventListener(name, event => {
-    const parsed = z.safeParse(schemas[name], (event as CustomEvent<unknown>).detail);
+    const {detail} = event as CustomEvent<unknown>;
+    const parsed = z.safeParse(schemas[name], detail);
     if (parsed.success) {
       listener(parsed.data as EventDetail<Name>);
     }
