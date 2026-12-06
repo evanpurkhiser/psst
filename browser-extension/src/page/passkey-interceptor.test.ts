@@ -4,6 +4,7 @@ import {createPasskeyInterceptor} from './passkey-interceptor';
 
 const container = {} as CredentialsContainer;
 const credential = {id: 'credential'} as Credential;
+
 const options = (signal?: AbortSignal): CredentialRequestOptions => ({
   publicKey: {
     challenge: new Uint8Array([1, 2, 3]),

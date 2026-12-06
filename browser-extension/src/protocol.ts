@@ -16,6 +16,7 @@ export const passkeyRequestSchema = z.object({
   rpId: z.string(),
   allowCredentials: z.array(z.string()),
 });
+
 export type PasskeyRequest = z.infer<typeof passkeyRequestSchema>;
 
 const armMessageSchema = z.object({
@@ -23,14 +24,17 @@ const armMessageSchema = z.object({
   requestId: z.string(),
   request: passkeyRequestSchema,
 });
+
 const cancelMessageSchema = z.object({
   type: z.literal('psst.webauthn.cancel'),
   requestId: z.string(),
 });
+
 export const backgroundMessageSchema = z.discriminatedUnion('type', [
   armMessageSchema,
   cancelMessageSchema,
 ]);
+
 export type ArmMessage = z.infer<typeof armMessageSchema>;
 export type CancelMessage = z.infer<typeof cancelMessageSchema>;
 
@@ -39,16 +43,19 @@ const failureSchema = z.object({
   code: z.optional(z.string()),
   error: z.string(),
 });
+
 export const backgroundResponseSchema = z.union([
   z.object({success: z.literal(true), code: z.optional(z.literal('proxy_ready'))}),
   failureSchema,
 ]);
+
 export type BackgroundResponse = z.infer<typeof backgroundResponseSchema>;
 
 export const assertionResponseSchema = z.union([
   z.object({success: z.literal(true), assertion: AssertionSchema}),
   failureSchema,
 ]);
+
 export type AssertionResponse =
   | {success: true; assertion: Assertion}
   | {success: false; code?: string; error: string};
@@ -57,4 +64,5 @@ export const relayResponseSchema = z.union([
   assertionResponseSchema,
   z.object({code: z.literal('use_browser')}),
 ]);
+
 export type RelayResponse = z.infer<typeof relayResponseSchema>;
