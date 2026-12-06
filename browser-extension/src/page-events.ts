@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import {events, passkeyRequestSchema, relayResponseSchema} from './protocol';
 
 const identifierSchema = z.object({id: z.string()});
+
 const schemas = {
   [events.request]: z.object({id: z.string(), request: passkeyRequestSchema}),
   [events.response]: z.object({id: z.string(), response: relayResponseSchema}),

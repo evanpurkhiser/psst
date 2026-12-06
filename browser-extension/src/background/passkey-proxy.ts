@@ -14,6 +14,7 @@ const chromePasskeyRequestSchema = z.object({
   rpId: z.optional(z.string()),
   allowCredentials: z.optional(z.array(z.object({id: z.string()}))),
 });
+
 type ChromePasskeyRequest = z.infer<typeof chromePasskeyRequestSchema>;
 
 interface WebAuthenticationProxy {

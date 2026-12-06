@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
 const {stdout} = await promisify(execFile)(
   'cargo',
   ['run', '--quiet', '-p', 'psst-cli', '--', 'browser', 'schema'],
