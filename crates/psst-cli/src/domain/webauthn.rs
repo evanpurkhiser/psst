@@ -76,9 +76,10 @@ struct Details {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PasskeyDetails {
-    #[serde(rename = "type")]
+    #[serde(default, rename = "type")]
     kind: String,
-    private_key: String,
+    private_key: Option<String>,
+    #[serde(default)]
     user_handle: String,
 }
 
@@ -114,28 +115,27 @@ pub struct Passkey {
 
 impl Passkey {
     pub fn from_item(overview: &[u8], details: &[u8]) -> Result<Self> {
-        let overview: Overview = serde_json::from_slice(overview)?;
-        let details: Details = serde_json::from_slice(details)?;
-        Self::from_parts(
-            overview.passkey.ok_or(Error::PasskeyUnavailable)?,
-            details.passkey.ok_or(Error::PasskeyUnavailable)?,
-        )
+        Self::parse_item(overview, details)?.ok_or(Error::PasskeyUnavailable)
     }
 
     pub fn describe_item(overview: &[u8], details: &[u8]) -> Result<Option<CredentialSummary>> {
-        let overview: Overview = serde_json::from_slice(overview)?;
-        let details: Details = serde_json::from_slice(details)?;
-
-        match (overview.passkey, details.passkey) {
-            (None, None) => Ok(None),
-            (Some(overview), Some(details)) => {
-                Ok(Some(Self::from_parts(overview, details)?.describe()))
-            }
-            _ => Err(Error::PasskeyUnavailable),
-        }
+        Ok(Self::parse_item(overview, details)?.map(|passkey| passkey.describe()))
     }
 
-    fn from_parts(mut overview: PasskeyOverview, mut details: PasskeyDetails) -> Result<Self> {
+    fn parse_item(overview: &[u8], details: &[u8]) -> Result<Option<Self>> {
+        let details: Details = serde_json::from_slice(details)?;
+
+        // A shared item can retain passkey metadata after its key material is removed.
+        let Some(mut details) = details.passkey else {
+            return Ok(None);
+        };
+        let Some(private_key) = details.private_key.take().filter(|key| !key.is_empty()) else {
+            return Ok(None);
+        };
+        let mut private_key = Zeroizing::new(private_key);
+
+        let overview: Overview = serde_json::from_slice(overview)?;
+        let mut overview = overview.passkey.ok_or(Error::PasskeyUnavailable)?;
         if details.kind != "webauthn" {
             return Err(Error::UnsupportedPasskey);
         }
@@ -154,12 +154,12 @@ impl Passkey {
             .ok_or(Error::UnsupportedPasskey)?;
         drop(user_handle);
 
-        Ok(Self {
+        Ok(Some(Self {
             credential_id: std::mem::take(&mut overview.credential_id),
             rp_id,
-            private_key: std::mem::take(&mut details.private_key),
+            private_key: std::mem::take(&mut *private_key),
             user_handle: std::mem::take(&mut details.user_handle),
-        })
+        }))
     }
 
     pub fn describe(&self) -> CredentialSummary {
