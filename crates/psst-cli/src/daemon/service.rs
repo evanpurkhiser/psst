@@ -389,6 +389,30 @@ fn request_error(error: RequestError) -> Error {
 mod tests {
     use super::*;
 
+    #[test]
+    fn summarizes_shared_fields_when_passkey_key_material_is_missing() {
+        let overview = br#"{
+            "title": "Example",
+            "passkey": {"credentialId": "Y3JlZGVudGlhbA", "rpId": "example.com"}
+        }"#;
+
+        for passkey_details in [
+            "",
+            r#","passkey":{}"#,
+            r#","passkey":{"type":"webauthn","userHandle":"dXNlcg","privateKey":null}"#,
+            r#","passkey":{"type":"webauthn","userHandle":"dXNlcg","privateKey":""}"#,
+        ] {
+            let details = format!(
+                r#"{{"fields":[{{"name":"username","value":"fixture"}}]{passkey_details}}}"#
+            );
+            let summary = session_summary("session".into(), overview, details.as_bytes())
+                .expect("shared item");
+
+            assert_eq!(summary.title, "Example");
+            assert_eq!(summary.capabilities, ["fields"]);
+        }
+    }
+
     #[tokio::test]
     async fn notifies_multiple_session_waiters() {
         let service = Service::default();
